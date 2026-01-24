@@ -41,6 +41,14 @@ export class ImageUploader {
       this.fileInput.click();
     });
 
+    // Keyboard support for upload prompt
+    this.uploadPrompt.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        this.fileInput.click();
+      }
+    });
+
     // File input change
     this.fileInput.addEventListener('change', (e) => {
       const target = e.target as HTMLInputElement;
@@ -101,16 +109,18 @@ export class ImageUploader {
     const item = document.createElement('div');
     item.className = 'thumbnail-item';
     item.dataset.id = id;
+    item.setAttribute('role', 'listitem');
 
     const img = document.createElement('img');
     img.src = preview;
-    img.alt = filename;
+    img.alt = `Uploaded image: ${filename}`;
     img.loading = 'lazy';
 
     const removeBtn = document.createElement('button');
     removeBtn.className = 'thumbnail-remove';
     removeBtn.innerHTML = '&times;';
     removeBtn.title = 'Remove image';
+    removeBtn.setAttribute('aria-label', `Remove ${filename}`);
     removeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.removeImage(id);
@@ -164,11 +174,11 @@ export class ImageUploader {
 
     // Toggle visibility
     if (count > 0) {
-      this.uploadPrompt.style.display = 'none';
-      this.thumbnailGrid.style.display = 'grid';
+      this.uploadPrompt.classList.add('hidden');
+      this.thumbnailGrid.classList.remove('hidden');
     } else {
-      this.uploadPrompt.style.display = 'block';
-      this.thumbnailGrid.style.display = 'none';
+      this.uploadPrompt.classList.remove('hidden');
+      this.thumbnailGrid.classList.add('hidden');
     }
   }
 
@@ -183,9 +193,29 @@ export class ImageUploader {
   }
 
   private showError(message: string): void {
-    // Simple error display (could be enhanced with toast notifications)
     console.error(message);
-    alert(message);
+    this.showToast(message, 'error');
+  }
+
+  private showToast(message: string, type: 'error' | 'success' | 'info' = 'info'): void {
+    // Create toast element
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.setAttribute('role', 'alert');
+    toast.setAttribute('aria-live', 'assertive');
+    toast.textContent = message;
+
+    // Add to body
+    document.body.appendChild(toast);
+
+    // Animate in
+    setTimeout(() => toast.classList.add('toast-visible'), 10);
+
+    // Remove after 4 seconds
+    setTimeout(() => {
+      toast.classList.remove('toast-visible');
+      setTimeout(() => toast.remove(), 300);
+    }, 4000);
   }
 
   // Public API
