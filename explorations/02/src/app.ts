@@ -544,7 +544,8 @@ class VGGTApp {
 
     // Update progress bar
     const progressFill = document.getElementById('progressFill') as HTMLElement;
-    if (progressFill) {
+    const progressBar = progressFill?.parentElement;
+    if (progressFill && progressBar) {
       const progressPercent = {
         'queued': 10,
         'uploading': 30,
@@ -555,6 +556,7 @@ class VGGTApp {
       }[run.status] || 0;
 
       progressFill.style.width = `${progressPercent}%`;
+      progressBar.setAttribute('aria-valuenow', progressPercent.toString());
     }
 
     // Update main status bar
