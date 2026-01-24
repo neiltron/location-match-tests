@@ -56,6 +56,7 @@ export class VGGTSettings {
     this.confThresholdInput.addEventListener('input', () => {
       const value = this.confThresholdInput.value;
       this.confThresholdValue.textContent = value;
+      this.confThresholdInput.setAttribute('aria-valuenow', value);
       this.notifyChange();
     });
 
@@ -145,7 +146,23 @@ export class VGGTSettings {
 
   private showError(message: string): void {
     console.error(message);
-    alert(message);
+    this.showToast(message, 'error');
+  }
+
+  private showToast(message: string, type: 'error' | 'success' | 'info' = 'info'): void {
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.setAttribute('role', 'alert');
+    toast.setAttribute('aria-live', 'assertive');
+    toast.textContent = message;
+
+    document.body.appendChild(toast);
+    setTimeout(() => toast.classList.add('toast-visible'), 10);
+
+    setTimeout(() => {
+      toast.classList.remove('toast-visible');
+      setTimeout(() => toast.remove(), 300);
+    }, 4000);
   }
 
   // Public API
