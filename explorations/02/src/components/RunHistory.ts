@@ -79,11 +79,20 @@ export class RunHistory {
 
     this.container.innerHTML = sortedRuns.map(run => this.renderRunItem(run)).join('');
 
-    // Attach click handlers
+    // Attach click and keyboard handlers
     sortedRuns.forEach(run => {
       const element = this.container.querySelector(`[data-run-id="${run.runId}"]`);
+
       element?.addEventListener('click', () => {
         this.selectRun(run.runId);
+      });
+
+      element?.addEventListener('keydown', (e) => {
+        const event = e as KeyboardEvent;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          this.selectRun(run.runId);
+        }
       });
     });
   }
@@ -94,7 +103,12 @@ export class RunHistory {
     const statusBadge = this.getStatusBadge(run.status);
 
     return `
-      <div class="run-item ${isActive ? 'active' : ''}" data-run-id="${run.runId}">
+      <div class="run-item ${isActive ? 'active' : ''}"
+           data-run-id="${run.runId}"
+           role="button"
+           tabindex="0"
+           aria-label="Run ${this.truncateId(run.runId)}, ${run.status}, ${run.images.length} images, ${timestamp}"
+           aria-pressed="${isActive}">
         <div class="run-header">
           <span class="run-id">${this.truncateId(run.runId)}</span>
           ${statusBadge}
