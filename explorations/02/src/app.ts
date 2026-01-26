@@ -10,8 +10,9 @@ import './style.css';
 import { ImageUploader } from './components/ImageUploader';
 import { VGGTSettings } from './components/VGGTSettings';
 import { RunHistory, type VGGTRun } from './components/RunHistory';
-import { SceneViewer, CameraTransform } from './viewer/SceneViewer';
+import { SceneViewer, CameraTransform, SceneTransform } from './viewer/SceneViewer';
 import { CameraTransforms } from './viewer/CameraTransforms';
+import * as THREE from 'three';
 
 class VGGTApp {
   private imageUploader: ImageUploader;
@@ -27,6 +28,10 @@ class VGGTApp {
   private cameraTransforms: CameraTransform[] = [];
   private statusPollInterval: number | null = null;
   private selectedRun: VGGTRun | null = null;
+  private alignmentSettings = {
+    alignY180: false,
+    debugCameraAlignment: false,
+  };
 
   constructor() {
     // Initialize components
@@ -38,6 +43,11 @@ class VGGTApp {
     );
 
     this.settings = new VGGTSettings('settingsForm', 'submitBtn');
+    const initialSettings = this.settings.getSettings();
+    this.alignmentSettings = {
+      alignY180: initialSettings.alignY180,
+      debugCameraAlignment: initialSettings.debugCameraAlignment,
+    };
 
     this.runHistory = new RunHistory('runHistory', 'refreshHistoryBtn');
 
@@ -103,6 +113,21 @@ class VGGTApp {
       // Update camera frustum visibility if viewer exists
       if (this.viewer && settingsData.showCameras !== undefined) {
         this.viewer.setCameraFrustums(this.cameraTransforms, settingsData.showCameras);
+      }
+
+      const alignmentChanged =
+        settingsData.alignY180 !== this.alignmentSettings.alignY180 ||
+        settingsData.debugCameraAlignment !== this.alignmentSettings.debugCameraAlignment;
+
+      if (alignmentChanged) {
+        this.alignmentSettings = {
+          alignY180: settingsData.alignY180,
+          debugCameraAlignment: settingsData.debugCameraAlignment,
+        };
+
+        if (this.currentRunId && this.selectedRun?.status === 'completed') {
+          void this.loadRunCameras(this.currentRunId);
+        }
       }
     });
 
@@ -385,17 +410,66 @@ class VGGTApp {
 
       console.log(`Loaded ${data.numFrames} cameras from VGGT`);
 
+      const settings = this.settings.getSettings();
+      const modelTransform = this.viewer?.getModelTransform();
+      const imageShape = Array.isArray(data.imageShape) ? data.imageShape : null;
+      const imageHeight =
+        imageShape && imageShape.length >= 3 ? imageShape[1] : undefined;
+      const imageWidth =
+        imageShape && imageShape.length >= 3 ? imageShape[2] : undefined;
+
+      if (!modelTransform) {
+        console.warn('Model transform unavailable; camera alignment may be off.');
+      }
+
+      if (settings.debugCameraAlignment) {
+        console.log('[Camera Alignment] alignY180:', settings.alignY180);
+        console.log('[Camera Alignment] modelTransform:', modelTransform);
+      }
+
       // Convert camera data to viewer format
       this.cameraTransforms = data.cameras.map((cam: any) => {
-        // Use CameraTransforms utility to convert OpenCV to Three.js
-        const matrix = CameraTransforms.extrinsicToThreeMatrix(cam.extrinsic);
+        let matrix: THREE.Matrix4;
+        if (cam.threeMatrix && settings.alignY180) {
+          // Use server-provided matrix when Y-180 alignment is requested.
+          matrix = new THREE.Matrix4().fromArray(cam.threeMatrix);
+        } else {
+          // Use CameraTransforms utility to convert OpenCV to Three.js
+          matrix = CameraTransforms.extrinsicToThreeMatrix(
+            cam.extrinsic,
+            settings.alignY180,
+          );
+        }
         const { position, quaternion } = CameraTransforms.getPositionAndRotation(matrix);
 
-        return {
+        let transform: CameraTransform = {
           position: position.toArray() as [number, number, number],
           rotation: quaternion.toArray() as [number, number, number, number],
           lookAt: [0, 0, 0] as [number, number, number], // Default to origin
         };
+
+        if (cam.intrinsic) {
+          const fov = CameraTransforms.getFOVFromIntrinsic(
+            cam.intrinsic,
+            imageHeight,
+          );
+          const aspect =
+            imageWidth && imageHeight
+              ? imageWidth / imageHeight
+              : cam.intrinsic[0][0] / cam.intrinsic[1][1];
+
+          transform = {
+            ...transform,
+            fov,
+            aspect,
+          };
+        }
+
+        if (modelTransform) {
+          transform = this.applySceneTransform(transform, modelTransform);
+        }
+
+        return transform;
       });
 
       // Update viewer with camera frustums
@@ -410,6 +484,31 @@ class VGGTApp {
       this.setStatus('error', `Failed to load cameras: ${error}`);
       this.cameraTransforms = [];
     }
+  }
+
+  private applySceneTransform(
+    transform: CameraTransform,
+    sceneTransform: SceneTransform,
+  ): CameraTransform {
+    // Apply the same scene transform used for the GLB so frustums align visually.
+    const position = new THREE.Vector3(
+      transform.position[0],
+      transform.position[1],
+      transform.position[2],
+    ).applyMatrix4(sceneTransform.matrix);
+
+    const rotation = new THREE.Quaternion(
+      transform.rotation[0],
+      transform.rotation[1],
+      transform.rotation[2],
+      transform.rotation[3],
+    ).premultiply(sceneTransform.quaternion);
+
+    return {
+      ...transform,
+      position: position.toArray() as [number, number, number],
+      rotation: [rotation.x, rotation.y, rotation.z, rotation.w],
+    };
   }
 
   private updateThumbnailCameraMapping(): void {

@@ -13,17 +13,17 @@
  * 6. Extract position (column 4) and rotation matrix (3×3 upper-left)
  */
 
-import * as THREE from 'three';
-import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry';
-import { FontLoader } from 'three/examples/jsm/loaders/FontLoader';
+import * as THREE from "three";
+import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry";
+import { FontLoader } from "three/examples/jsm/loaders/FontLoader";
 
 /**
  * Camera data structure matching predictions.npz format
  */
 export interface CameraData {
-  extrinsic: number[][];  // 3×4 matrix (world→camera, OpenCV)
-  intrinsic: number[][];  // 3×3 matrix (camera intrinsics)
-  imageIndex: number;     // Frame/image index
+  extrinsic: number[][]; // 3×4 matrix (world→camera, OpenCV)
+  intrinsic: number[][]; // 3×3 matrix (camera intrinsics)
+  imageIndex: number; // Frame/image index
 }
 
 /**
@@ -47,7 +47,6 @@ export interface CameraTransform {
  * Camera transform conversion and frustum visualization utilities
  */
 export class CameraTransforms {
-
   /**
    * Convert OpenCV extrinsic matrix (3×4, world→camera) to Three.js transform matrix
    *
@@ -63,15 +62,27 @@ export class CameraTransforms {
    */
   static extrinsicToThreeMatrix(
     extrinsic: number[][],
-    applyYRotation: boolean = true
+    applyYRotation: boolean = false,
   ): THREE.Matrix4 {
     // Step 1: Build 4×4 homogeneous matrix (world→camera)
     const worldToCam = new THREE.Matrix4();
     worldToCam.set(
-      extrinsic[0][0], extrinsic[0][1], extrinsic[0][2], extrinsic[0][3],
-      extrinsic[1][0], extrinsic[1][1], extrinsic[1][2], extrinsic[1][3],
-      extrinsic[2][0], extrinsic[2][1], extrinsic[2][2], extrinsic[2][3],
-      0, 0, 0, 1
+      extrinsic[0][0],
+      extrinsic[0][1],
+      extrinsic[0][2],
+      extrinsic[0][3],
+      extrinsic[1][0],
+      extrinsic[1][1],
+      extrinsic[1][2],
+      extrinsic[1][3],
+      extrinsic[2][0],
+      extrinsic[2][1],
+      extrinsic[2][2],
+      extrinsic[2][3],
+      0,
+      0,
+      0,
+      1,
     );
 
     // Step 2: Invert to get camera→world
@@ -80,19 +91,43 @@ export class CameraTransforms {
     // Step 3: Apply OpenGL coordinate fix (flip Y and Z axes)
     // This diagonal matrix converts from OpenCV to OpenGL convention
     const openglFix = new THREE.Matrix4().set(
-      1,  0,  0, 0,
-      0, -1,  0, 0,
-      0,  0, -1, 0,
-      0,  0,  0, 1
+      1,
+      0,
+      0,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      0,
+      0,
+      1,
     );
 
     // Step 4: Optional 180° rotation around Y axis
     // Aligns with VGGT's viewer convention (cameras point down -Z)
     const alignY180 = new THREE.Matrix4().set(
-      -1, 0,  0, 0,
-       0, 1,  0, 0,
-       0, 0, -1, 0,
-       0, 0,  0, 1
+      -1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      0,
+      0,
+      1,
     );
 
     // Combine transforms: cam_to_world * opengl_fix * align_y180
@@ -123,7 +158,7 @@ export class CameraTransforms {
     return {
       position,
       quaternion,
-      matrix: matrix.clone()
+      matrix: matrix.clone(),
     };
   }
 
@@ -138,12 +173,12 @@ export class CameraTransforms {
    * FOV = 2 * atan(height / (2 * fy))
    *
    * @param intrinsic - 3×3 intrinsic matrix
-   * @param imageHeight - Image height in pixels (default 518 per VGGT)
+   * @param imageHeight - Image height in pixels (defaults to 518 if unknown)
    * @returns Vertical FOV in degrees
    */
   static getFOVFromIntrinsic(
     intrinsic: number[][],
-    imageHeight: number = 518
+    imageHeight: number = 518,
   ): number {
     const fy = intrinsic[1][1]; // Focal length in Y
     const fovRadians = 2 * Math.atan(imageHeight / (2 * fy));
@@ -170,7 +205,7 @@ export class CameraTransforms {
     cameraData: CameraData,
     color: number = 0x00ff00,
     label?: string,
-    frustumScale: number = 1.0
+    frustumScale: number = 1.0,
   ): THREE.Group {
     const group = new THREE.Group();
     group.name = `camera_${cameraData.imageIndex}`;
@@ -198,7 +233,7 @@ export class CameraTransforms {
       color,
       linewidth: 2,
       transparent: true,
-      opacity: 0.8
+      opacity: 0.8,
     });
     const frustumLines = new THREE.LineSegments(frustum, frustumMaterial);
 
@@ -220,7 +255,7 @@ export class CameraTransforms {
       position: position.toArray(),
       rotation: quaternion.toArray(),
       fov,
-      aspect
+      aspect,
     };
 
     return group;
@@ -244,7 +279,7 @@ export class CameraTransforms {
     fov: number,
     aspect: number,
     near: number,
-    far: number
+    far: number,
   ): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
 
@@ -258,18 +293,18 @@ export class CameraTransforms {
     // Near plane corners (in camera space, looking down -Z)
     const nw2 = nearWidth / 2;
     const nh2 = nearHeight / 2;
-    const nearTL = [-nw2,  nh2, -near];
-    const nearTR = [ nw2,  nh2, -near];
+    const nearTL = [-nw2, nh2, -near];
+    const nearTR = [nw2, nh2, -near];
     const nearBL = [-nw2, -nh2, -near];
-    const nearBR = [ nw2, -nh2, -near];
+    const nearBR = [nw2, -nh2, -near];
 
     // Far plane corners
     const fw2 = farWidth / 2;
     const fh2 = farHeight / 2;
-    const farTL = [-fw2,  fh2, -far];
-    const farTR = [ fw2,  fh2, -far];
+    const farTL = [-fw2, fh2, -far];
+    const farTR = [fw2, fh2, -far];
     const farBL = [-fw2, -fh2, -far];
-    const farBR = [ fw2, -fh2, -far];
+    const farBR = [fw2, -fh2, -far];
 
     // Camera origin
     const origin = [0, 0, 0];
@@ -277,31 +312,47 @@ export class CameraTransforms {
     // Define line segments
     const vertices = new Float32Array([
       // Near plane rectangle
-      ...nearTL, ...nearTR,
-      ...nearTR, ...nearBR,
-      ...nearBR, ...nearBL,
-      ...nearBL, ...nearTL,
+      ...nearTL,
+      ...nearTR,
+      ...nearTR,
+      ...nearBR,
+      ...nearBR,
+      ...nearBL,
+      ...nearBL,
+      ...nearTL,
 
       // Far plane rectangle
-      ...farTL, ...farTR,
-      ...farTR, ...farBR,
-      ...farBR, ...farBL,
-      ...farBL, ...farTL,
+      ...farTL,
+      ...farTR,
+      ...farTR,
+      ...farBR,
+      ...farBR,
+      ...farBL,
+      ...farBL,
+      ...farTL,
 
       // Connecting lines from origin to near plane
-      ...origin, ...nearTL,
-      ...origin, ...nearTR,
-      ...origin, ...nearBL,
-      ...origin, ...nearBR,
+      ...origin,
+      ...nearTL,
+      ...origin,
+      ...nearTR,
+      ...origin,
+      ...nearBL,
+      ...origin,
+      ...nearBR,
 
       // Connecting lines from near to far plane
-      ...nearTL, ...farTL,
-      ...nearTR, ...farTR,
-      ...nearBL, ...farBL,
-      ...nearBR, ...farBR
+      ...nearTL,
+      ...farTL,
+      ...nearTR,
+      ...farTR,
+      ...nearBL,
+      ...farBL,
+      ...nearBR,
+      ...farBR,
     ]);
 
-    geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    geometry.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
     return geometry;
   }
 
@@ -315,25 +366,25 @@ export class CameraTransforms {
    * @returns Sprite with text texture
    */
   private static createTextSprite(text: string, color: number): THREE.Sprite {
-    const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d')!;
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d")!;
 
     // Set canvas size
     canvas.width = 256;
     canvas.height = 64;
 
     // Draw text
-    context.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
-    context.font = 'Bold 32px Arial';
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
+    context.fillStyle = `#${color.toString(16).padStart(6, "0")}`;
+    context.font = "Bold 32px Arial";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
     context.fillText(text, 128, 32);
 
     // Create sprite
     const texture = new THREE.CanvasTexture(canvas);
     const spriteMaterial = new THREE.SpriteMaterial({
       map: texture,
-      transparent: true
+      transparent: true,
     });
     const sprite = new THREE.Sprite(spriteMaterial);
     sprite.scale.set(0.5, 0.125, 1);
@@ -356,7 +407,7 @@ export class CameraTransforms {
     const intrinsics = predictions.intrinsic; // Shape: [S, 3, 3]
 
     if (!extrinsics || !intrinsics) {
-      throw new Error('Missing extrinsic or intrinsic data in predictions');
+      throw new Error("Missing extrinsic or intrinsic data in predictions");
     }
 
     const numFrames = extrinsics.length;
@@ -364,9 +415,9 @@ export class CameraTransforms {
 
     for (let i = 0; i < numFrames; i++) {
       cameras.push({
-        extrinsic: extrinsics[i],  // 3×4 matrix
-        intrinsic: intrinsics[i],   // 3×3 matrix
-        imageIndex: i
+        extrinsic: extrinsics[i], // 3×4 matrix
+        intrinsic: intrinsics[i], // 3×3 matrix
+        imageIndex: i,
       });
     }
 
@@ -384,7 +435,7 @@ export class CameraTransforms {
    */
   static createAllFrustums(
     cameras: CameraData[],
-    frustumScale: number = 1.0
+    frustumScale: number = 1.0,
   ): THREE.Group[] {
     const frustums: THREE.Group[] = [];
 
@@ -399,7 +450,7 @@ export class CameraTransforms {
         cameras[i],
         colors[i],
         `Cam ${i}`,
-        frustumScale
+        frustumScale,
       );
       frustums.push(frustum);
     }
@@ -436,16 +487,17 @@ export class CameraTransforms {
    */
   static createThreeCamera(
     cameraData: CameraData,
-    aspect?: number
+    aspect?: number,
   ): THREE.PerspectiveCamera {
     const fov = this.getFOVFromIntrinsic(cameraData.intrinsic);
-    const intrinsicAspect = cameraData.intrinsic[0][0] / cameraData.intrinsic[1][1];
+    const intrinsicAspect =
+      cameraData.intrinsic[0][0] / cameraData.intrinsic[1][1];
 
     const camera = new THREE.PerspectiveCamera(
       fov,
       aspect || intrinsicAspect,
       0.1,
-      1000
+      1000,
     );
 
     // Apply transform
@@ -474,6 +526,6 @@ export function validateCameraData(data: any): data is CameraData {
     Array.isArray(data.intrinsic) &&
     data.intrinsic.length === 3 &&
     data.intrinsic[0].length === 3 &&
-    typeof data.imageIndex === 'number'
+    typeof data.imageIndex === "number"
   );
 }

@@ -6,6 +6,8 @@ import { da3ModalClient } from './services/da3-modal-client';
 import { npzParser } from './services/npz-parser';
 import type { CreateRunRequest, CreateRunResponse, VGGTRun, VGGTSettings } from './types';
 import { defaultSettings } from './types';
+import { basename, join } from 'path';
+import { existsSync } from 'fs';
 
 // Initialize storage
 await storage.init();
@@ -158,6 +160,34 @@ const app = new Elysia()
     };
 
     return metadata;
+  })
+
+  // Serve uploaded images for a run
+  .get('/api/runs/:runId/images/:filename', async ({ params, set }) => {
+    const { runId, filename } = params;
+    const metadata = await storage.loadMetadata(runId);
+
+    if (!metadata) {
+      set.status = 404;
+      return { error: 'Run not found' };
+    }
+
+    const decoded = decodeURIComponent(filename);
+    const safeName = basename(decoded);
+    if (safeName !== decoded || !metadata.images.includes(safeName)) {
+      set.status = 404;
+      return { error: 'Image not found' };
+    }
+
+    const { imagesDir } = storage.getRunPaths(runId);
+    const filepath = join(imagesDir, safeName);
+
+    if (!existsSync(filepath)) {
+      set.status = 404;
+      return { error: 'Image not found' };
+    }
+
+    return new Response(Bun.file(filepath));
   })
 
   // List all runs

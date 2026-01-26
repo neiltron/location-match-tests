@@ -53,13 +53,14 @@ class ImageUploader {
     imageFiles.forEach((file) => {
       const id = this.generateId();
       const preview = URL.createObjectURL(file);
-      this.images.set(id, { file, id, preview });
+      this.images.set(id, { file, id, preview, source: "local", isObjectUrl: true });
       this.addThumbnail(id, file.name, preview);
     });
     this.updateUI();
     this.notifyChange();
   }
-  addThumbnail(id, filename, preview) {
+  addThumbnail(id, filename, preview, options = {}) {
+    const { removable = true } = options;
     const item = document.createElement("div");
     item.className = "thumbnail-item";
     item.dataset.id = id;
@@ -67,14 +68,17 @@ class ImageUploader {
     img.src = preview;
     img.alt = filename;
     img.loading = "lazy";
-    const removeBtn = document.createElement("button");
-    removeBtn.className = "thumbnail-remove";
-    removeBtn.innerHTML = "&times;";
-    removeBtn.title = "Remove image";
-    removeBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.removeImage(id);
-    });
+    let removeBtn = null;
+    if (removable) {
+      removeBtn = document.createElement("button");
+      removeBtn.className = "thumbnail-remove";
+      removeBtn.innerHTML = "&times;";
+      removeBtn.title = "Remove image";
+      removeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.removeImage(id);
+      });
+    }
     const nameLabel = document.createElement("div");
     nameLabel.className = "thumbnail-name";
     nameLabel.textContent = filename;
@@ -92,14 +96,18 @@ class ImageUploader {
       }
     });
     item.appendChild(img);
-    item.appendChild(removeBtn);
+    if (removeBtn) {
+      item.appendChild(removeBtn);
+    }
     item.appendChild(nameLabel);
     this.thumbnailGrid.appendChild(item);
   }
   removeImage(id) {
     const imageFile = this.images.get(id);
     if (imageFile) {
-      URL.revokeObjectURL(imageFile.preview);
+      if (imageFile.isObjectUrl) {
+        URL.revokeObjectURL(imageFile.preview);
+      }
       this.images.delete(id);
       const thumbnail = this.thumbnailGrid.querySelector(`[data-id="${id}"]`);
       thumbnail?.remove();
@@ -136,10 +144,32 @@ class ImageUploader {
   getImageCount() {
     return this.images.size;
   }
-  clear() {
-    this.images.forEach((img) => URL.revokeObjectURL(img.preview));
+  clear(options = {}) {
+    this.images.forEach((img) => {
+      if (img.isObjectUrl) {
+        URL.revokeObjectURL(img.preview);
+      }
+    });
     this.images.clear();
     this.thumbnailGrid.innerHTML = "";
+    this.updateUI();
+    if (!options.silent) {
+      this.notifyChange();
+    }
+  }
+  setImagesFromUrls(images) {
+    this.clear({ silent: true });
+    images.forEach((image) => {
+      const id = image.id || this.generateId();
+      this.images.set(id, {
+        id,
+        preview: image.url,
+        filename: image.filename,
+        source: "run",
+        isObjectUrl: false
+      });
+      this.addThumbnail(id, image.filename, image.url, { removable: false });
+    });
     this.updateUI();
     this.notifyChange();
   }
@@ -159,13 +189,22 @@ class ImageUploader {
   }
   async getFormData() {
     const formData = new FormData;
-    this.images.forEach((imageFile, index) => {
-      formData.append(`image${index}`, imageFile.file);
+    let uploadIndex = 0;
+    this.images.forEach((imageFile) => {
+      if (!imageFile.file) {
+        return;
+      }
+      formData.append(`image${uploadIndex}`, imageFile.file);
+      uploadIndex += 1;
     });
     return formData;
   }
   destroy() {
-    this.images.forEach((img) => URL.revokeObjectURL(img.preview));
+    this.images.forEach((img) => {
+      if (img.isObjectUrl) {
+        URL.revokeObjectURL(img.preview);
+      }
+    });
     this.images.clear();
   }
 }
@@ -34318,18 +34357,21 @@ class VGGTApp {
   }
   initializeEventHandlers() {
     this.imageUploader.setOnImagesChange((images) => {
-      const hasImages = images.length > 0;
+      const uploadableImages = images.filter((image) => image.file);
+      const hasImages = uploadableImages.length > 0;
       this.settings.setSubmitEnabled(hasImages);
       if (hasImages) {
-        this.setStatus("ready", `${images.length} image${images.length !== 1 ? "s" : ""} ready`);
-        const indices = new Map;
-        images.forEach((img, index) => {
-          indices.set(img.id, index);
-        });
-        this.imageUploader.updateImageIndices(indices);
+        this.setStatus("ready", `${uploadableImages.length} image${uploadableImages.length !== 1 ? "s" : ""} ready`);
       } else {
-        this.setStatus("idle", "Ready");
+        if (!this.selectedRun) {
+          this.setStatus("idle", "Ready");
+        }
       }
+      const indices = new Map;
+      images.forEach((img, index) => {
+        indices.set(img.id, index);
+      });
+      this.imageUploader.updateImageIndices(indices);
     });
     this.imageUploader.setOnThumbnailHover((index, event) => {
       if (!this.viewer || this.cameraTransforms.length === 0) {
@@ -34464,6 +34506,7 @@ class VGGTApp {
       this.rerunBtn.disabled = true;
       this.rerunBtn.innerHTML = "<span>Re-run Selected Run</span>";
     }
+    this.imageUploader.clear();
   }
   async loadRun(run) {
     console.log("Loading run:", run);
@@ -34474,15 +34517,73 @@ class VGGTApp {
       this.rerunBtn.innerHTML = "<span>Re-run Selected Run</span>";
     }
     this.setStatus("info", `Loading run ${run.runId.substring(0, 8)}...`);
-    this.settings.setSettings(run.settings);
-    if (run.status === "completed" && run.artifacts?.glb) {
-      await this.loadGLBModel(run.artifacts.glb);
-      await this.loadRunCameras(run.runId);
+    let runDetails = run;
+    try {
+      runDetails = await this.fetchRun(run.runId);
+    } catch (error) {
+      console.warn("Failed to refresh run details, using cached run data:", error);
+    }
+    this.selectedRun = runDetails;
+    if (this.rerunBtn) {
+      this.rerunBtn.disabled = (runDetails.images?.length ?? 0) === 0;
+      this.rerunBtn.innerHTML = "<span>Re-run Selected Run</span>";
+    }
+    if (runDetails.settings) {
+      this.settings.setSettings(runDetails.settings);
+    }
+    this.populateRunImages(runDetails, run);
+    this.showRunDetailsPanel(
+      runDetails.runId,
+      runDetails.images?.length ?? 0,
+      runDetails.settings || run.settings,
+      runDetails.startedAt || runDetails.requestedAt
+    );
+    if (runDetails.status === "completed" && runDetails.artifacts?.glb) {
+      await this.loadGLBModel(runDetails.artifacts.glb);
+      await this.loadRunCameras(runDetails.runId);
       this.updateThumbnailCameraMapping();
     }
     setTimeout(() => {
       this.setStatus("idle", "Ready");
     }, 2000);
+  }
+  getRunImageUrl(runId, filename) {
+    return `/api/runs/${runId}/images/${encodeURIComponent(filename)}`;
+  }
+  populateRunImages(run, fallbackRun) {
+    const imageList = Array.isArray(run.images) && run.images.length > 0
+      ? run.images
+      : Array.isArray(fallbackRun?.images)
+        ? fallbackRun.images
+        : [];
+    if (imageList.length === 0) {
+      this.imageUploader.clear();
+      return;
+    }
+    const images = imageList.map((filename) => ({
+      filename,
+      url: this.getRunImageUrl(run.runId, filename)
+    }));
+    this.imageUploader.setImagesFromUrls(images);
+    const thumbnailCount = this.imageUploader.thumbnailGrid
+      ? this.imageUploader.thumbnailGrid.querySelectorAll(".thumbnail-item").length
+      : 0;
+    if (thumbnailCount === 0 && images.length > 0) {
+      this.imageUploader.clear({ silent: true });
+      images.forEach((image) => {
+        const id = this.imageUploader.generateId();
+        this.imageUploader.images.set(id, {
+          id,
+          preview: image.url,
+          filename: image.filename,
+          source: "run",
+          isObjectUrl: false
+        });
+        this.imageUploader.addThumbnail(id, image.filename, image.url, { removable: false });
+      });
+      this.imageUploader.updateUI();
+      this.imageUploader.notifyChange();
+    }
   }
   async handleRerun() {
     if (!this.selectedRun || !this.rerunBtn) {
@@ -34684,7 +34785,7 @@ class VGGTApp {
     const type = run.status === "failed" ? "error" : run.status === "completed" ? "success" : "processing";
     this.setStatus(type, statusMessages[run.status] || run.status);
   }
-  showRunDetailsPanel(runId, imageCount, settings) {
+  showRunDetailsPanel(runId, imageCount, settings, startedAt) {
     const runDetails = document.getElementById("runDetails");
     if (!runDetails)
       return;
@@ -34699,11 +34800,13 @@ class VGGTApp {
     }
     const settingsElement = document.getElementById("runSettings");
     if (settingsElement) {
-      settingsElement.textContent = `${settings.predictionMode}, conf=${settings.confThreshold}`;
+      const mode = settings?.predictionMode ?? "unknown";
+      const conf = settings?.confThreshold ?? "n/a";
+      settingsElement.textContent = `${mode}, conf=${conf}`;
     }
     const startedElement = document.getElementById("runStarted");
     if (startedElement) {
-      startedElement.textContent = new Date().toLocaleTimeString();
+      startedElement.textContent = new Date(startedAt || Date.now()).toLocaleTimeString();
     }
     const progressSection = document.getElementById("runProgress");
     if (progressSection) {

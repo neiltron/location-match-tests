@@ -53,13 +53,14 @@ class ImageUploader {
     imageFiles.forEach((file) => {
       const id = this.generateId();
       const preview = URL.createObjectURL(file);
-      this.images.set(id, { file, id, preview });
+      this.images.set(id, { file, id, preview, source: "local", isObjectUrl: true });
       this.addThumbnail(id, file.name, preview);
     });
     this.updateUI();
     this.notifyChange();
   }
-  addThumbnail(id, filename, preview) {
+  addThumbnail(id, filename, preview, options = {}) {
+    const { removable = true } = options;
     const item = document.createElement("div");
     item.className = "thumbnail-item";
     item.dataset.id = id;
@@ -67,14 +68,17 @@ class ImageUploader {
     img.src = preview;
     img.alt = filename;
     img.loading = "lazy";
-    const removeBtn = document.createElement("button");
-    removeBtn.className = "thumbnail-remove";
-    removeBtn.innerHTML = "&times;";
-    removeBtn.title = "Remove image";
-    removeBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.removeImage(id);
-    });
+    let removeBtn = null;
+    if (removable) {
+      removeBtn = document.createElement("button");
+      removeBtn.className = "thumbnail-remove";
+      removeBtn.innerHTML = "&times;";
+      removeBtn.title = "Remove image";
+      removeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.removeImage(id);
+      });
+    }
     const nameLabel = document.createElement("div");
     nameLabel.className = "thumbnail-name";
     nameLabel.textContent = filename;
@@ -92,14 +96,18 @@ class ImageUploader {
       }
     });
     item.appendChild(img);
-    item.appendChild(removeBtn);
+    if (removeBtn) {
+      item.appendChild(removeBtn);
+    }
     item.appendChild(nameLabel);
     this.thumbnailGrid.appendChild(item);
   }
   removeImage(id) {
     const imageFile = this.images.get(id);
     if (imageFile) {
-      URL.revokeObjectURL(imageFile.preview);
+      if (imageFile.isObjectUrl) {
+        URL.revokeObjectURL(imageFile.preview);
+      }
       this.images.delete(id);
       const thumbnail = this.thumbnailGrid.querySelector(`[data-id="${id}"]`);
       thumbnail?.remove();
@@ -136,10 +144,32 @@ class ImageUploader {
   getImageCount() {
     return this.images.size;
   }
-  clear() {
-    this.images.forEach((img) => URL.revokeObjectURL(img.preview));
+  clear(options = {}) {
+    this.images.forEach((img) => {
+      if (img.isObjectUrl) {
+        URL.revokeObjectURL(img.preview);
+      }
+    });
     this.images.clear();
     this.thumbnailGrid.innerHTML = "";
+    this.updateUI();
+    if (!options.silent) {
+      this.notifyChange();
+    }
+  }
+  setImagesFromUrls(images) {
+    this.clear({ silent: true });
+    images.forEach((image) => {
+      const id = image.id || this.generateId();
+      this.images.set(id, {
+        id,
+        preview: image.url,
+        filename: image.filename,
+        source: "run",
+        isObjectUrl: false
+      });
+      this.addThumbnail(id, image.filename, image.url, { removable: false });
+    });
     this.updateUI();
     this.notifyChange();
   }
@@ -159,13 +189,22 @@ class ImageUploader {
   }
   async getFormData() {
     const formData = new FormData;
-    this.images.forEach((imageFile, index) => {
-      formData.append(`image${index}`, imageFile.file);
+    let uploadIndex = 0;
+    this.images.forEach((imageFile) => {
+      if (!imageFile.file) {
+        return;
+      }
+      formData.append(`image${uploadIndex}`, imageFile.file);
+      uploadIndex += 1;
     });
     return formData;
   }
   destroy() {
-    this.images.forEach((img) => URL.revokeObjectURL(img.preview));
+    this.images.forEach((img) => {
+      if (img.isObjectUrl) {
+        URL.revokeObjectURL(img.preview);
+      }
+    });
     this.images.clear();
   }
 }

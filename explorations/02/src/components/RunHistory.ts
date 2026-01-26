@@ -13,6 +13,8 @@ export interface VGGTRun {
     maskWhiteBg: boolean;
     maskSky: boolean;
     showCameras: boolean;
+    alignY180: boolean;
+    debugCameraAlignment: boolean;
   };
   images: string[];
   requestedAt: string;

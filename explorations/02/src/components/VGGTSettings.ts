@@ -10,6 +10,8 @@ export interface VGGTSettingsData {
   maskWhiteBg: boolean;
   maskSky: boolean;
   showCameras: boolean;
+  alignY180: boolean;
+  debugCameraAlignment: boolean;
 }
 
 export const defaultSettings: VGGTSettingsData = {
@@ -19,6 +21,8 @@ export const defaultSettings: VGGTSettingsData = {
   maskWhiteBg: false,
   maskSky: false,
   showCameras: true,
+  alignY180: true,
+  debugCameraAlignment: false,
 };
 
 export class VGGTSettings {
@@ -30,6 +34,8 @@ export class VGGTSettings {
   private maskWhiteBgInput: HTMLInputElement;
   private maskSkyInput: HTMLInputElement;
   private showCamerasInput: HTMLInputElement;
+  private alignY180Input: HTMLInputElement;
+  private debugCameraAlignmentInput: HTMLInputElement;
   private submitBtn: HTMLButtonElement;
   private onSettingsChange?: (settings: VGGTSettingsData) => void;
   private onSubmit?: (settings: VGGTSettingsData) => void;
@@ -46,6 +52,8 @@ export class VGGTSettings {
     this.maskWhiteBgInput = document.getElementById('maskWhiteBg') as HTMLInputElement;
     this.maskSkyInput = document.getElementById('maskSky') as HTMLInputElement;
     this.showCamerasInput = document.getElementById('showCameras') as HTMLInputElement;
+    this.alignY180Input = document.getElementById('alignY180') as HTMLInputElement;
+    this.debugCameraAlignmentInput = document.getElementById('debugCameraAlignment') as HTMLInputElement;
 
     this.initializeEventListeners();
     this.loadSettings();
@@ -72,7 +80,9 @@ export class VGGTSettings {
       this.maskBlackBgInput,
       this.maskWhiteBgInput,
       this.maskSkyInput,
-      this.showCamerasInput
+      this.showCamerasInput,
+      this.alignY180Input,
+      this.debugCameraAlignmentInput,
     ].forEach(input => {
       input.addEventListener('change', () => {
         this.notifyChange();
@@ -182,6 +192,8 @@ export class VGGTSettings {
       maskWhiteBg: this.maskWhiteBgInput.checked,
       maskSky: this.maskSkyInput.checked,
       showCameras: this.showCamerasInput.checked,
+      alignY180: this.alignY180Input.checked,
+      debugCameraAlignment: this.debugCameraAlignmentInput.checked,
     };
   }
 
@@ -211,6 +223,14 @@ export class VGGTSettings {
 
     if (settings.showCameras !== undefined) {
       this.showCamerasInput.checked = settings.showCameras;
+    }
+
+    if (settings.alignY180 !== undefined) {
+      this.alignY180Input.checked = settings.alignY180;
+    }
+
+    if (settings.debugCameraAlignment !== undefined) {
+      this.debugCameraAlignmentInput.checked = settings.debugCameraAlignment;
     }
 
     if (options.silent) {
@@ -258,6 +278,8 @@ export class VGGTSettings {
       maskWhiteBg: settings.maskWhiteBg,
       maskSky: settings.maskSky,
       showCameras: settings.showCameras,
+      alignY180: settings.alignY180,
+      debugCameraAlignment: settings.debugCameraAlignment,
     };
   }
 }

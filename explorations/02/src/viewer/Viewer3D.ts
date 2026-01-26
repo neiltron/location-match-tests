@@ -5,9 +5,9 @@
  * Handles scene setup, lighting, camera controls, and GLB model loading.
  */
 
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader';
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader";
 
 export interface Viewer3DOptions {
   showGrid?: boolean;
@@ -46,7 +46,7 @@ export class Viewer3D {
       showGrid = true,
       showAxes = true,
       backgroundColor = 0x1a1a1a,
-      enableShadows = true
+      enableShadows = true,
     } = options;
 
     // Initialize scene
@@ -58,7 +58,7 @@ export class Viewer3D {
       60, // FOV
       container.clientWidth / container.clientHeight,
       0.1, // Near plane
-      1000 // Far plane
+      1000, // Far plane
     );
     this.camera.position.set(5, 5, 5);
     this.camera.lookAt(0, 0, 0);
@@ -66,7 +66,7 @@ export class Viewer3D {
     // Initialize renderer
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
-      alpha: false
+      alpha: false,
     });
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -188,7 +188,7 @@ export class Viewer3D {
               }
             });
 
-            console.log('GLB model loaded successfully:', url);
+            console.log("GLB model loaded successfully:", url);
             resolve();
           } catch (error) {
             reject(error);
@@ -199,9 +199,9 @@ export class Viewer3D {
           console.log(`Loading model: ${percentComplete.toFixed(2)}%`);
         },
         (error) => {
-          console.error('Error loading GLB model:', error);
+          console.error("Error loading GLB model:", error);
           reject(error);
-        }
+        },
       );
     });
   }
@@ -395,9 +395,11 @@ export class Viewer3D {
 
     // Remove canvas from DOM
     if (this.renderer.domElement.parentElement) {
-      this.renderer.domElement.parentElement.removeChild(this.renderer.domElement);
+      this.renderer.domElement.parentElement.removeChild(
+        this.renderer.domElement,
+      );
     }
 
-    console.log('Viewer3D disposed');
+    console.log("Viewer3D disposed");
   }
 }

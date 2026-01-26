@@ -6,6 +6,8 @@ export interface VGGTSettings {
   maskWhiteBg: boolean;
   maskSky: boolean;
   showCameras: boolean;
+  alignY180: boolean;
+  debugCameraAlignment: boolean;
 }
 
 export const defaultSettings: VGGTSettings = {
@@ -15,6 +17,8 @@ export const defaultSettings: VGGTSettings = {
   maskWhiteBg: false,
   maskSky: false,
   showCameras: true,
+  alignY180: true,
+  debugCameraAlignment: false,
 };
 
 // Run Status

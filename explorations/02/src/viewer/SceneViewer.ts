@@ -3,15 +3,26 @@
  * Main 3D scene viewer with Three.js integration
  */
 
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader';
-import { CameraAnimator, CameraTarget } from './CameraAnimator';
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader";
+import { CameraAnimator, CameraTarget } from "./CameraAnimator";
 
 export interface CameraTransform {
   position: [number, number, number];
   rotation: [number, number, number, number]; // quaternion [x, y, z, w]
   lookAt?: [number, number, number];
+  fov?: number;
+  aspect?: number;
+  near?: number;
+  far?: number;
+}
+
+export interface SceneTransform {
+  matrix: THREE.Matrix4;
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  scale: THREE.Vector3;
 }
 
 export class SceneViewer {
@@ -25,6 +36,7 @@ export class SceneViewer {
   private loadedModel?: THREE.Group;
   private cameraFrustums: THREE.Group;
   private animationFrameId?: number;
+  private modelTransform: SceneTransform | null = null;
 
   constructor(containerId: string) {
     const container = document.getElementById(containerId);
@@ -42,7 +54,7 @@ export class SceneViewer {
       75,
       container.clientWidth / container.clientHeight,
       0.1,
-      1000
+      1000,
     );
     this.camera.position.set(0, 2, 5);
 
@@ -52,7 +64,7 @@ export class SceneViewer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     // Clear any placeholder content and add canvas
-    container.innerHTML = '';
+    container.innerHTML = "";
     container.appendChild(this.renderer.domElement);
 
     // Initialize controls
@@ -76,7 +88,7 @@ export class SceneViewer {
     this.scene.add(gridHelper);
 
     // Handle window resize
-    window.addEventListener('resize', this.handleResize);
+    window.addEventListener("resize", this.handleResize);
 
     // Start animation loop
     this.animate();
@@ -135,16 +147,19 @@ export class SceneViewer {
           this.loadedModel = gltf.scene;
           this.scene.add(this.loadedModel);
 
+          this.loadedModel.rotation.y += Math.PI;
+
           // Center and scale the model
           this.fitModelToView(this.loadedModel);
+          this.updateModelTransform();
 
           resolve();
         },
         undefined,
         (error: any) => {
-          console.error('Error loading model:', error);
+          console.error("Error loading model:", error);
           reject(error);
-        }
+        },
       );
     });
   }
@@ -169,10 +184,44 @@ export class SceneViewer {
     this.controls.target.copy(new THREE.Vector3(0, 0, 0));
   }
 
+  private updateModelTransform(): void {
+    if (!this.loadedModel) {
+      this.modelTransform = null;
+      return;
+    }
+
+    this.loadedModel.updateMatrixWorld(true);
+
+    const matrix = this.loadedModel.matrixWorld.clone();
+    const position = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+
+    matrix.decompose(position, quaternion, scale);
+
+    this.modelTransform = { matrix, position, quaternion, scale };
+  }
+
+  public getModelTransform(): SceneTransform | null {
+    if (!this.modelTransform) {
+      return null;
+    }
+
+    return {
+      matrix: this.modelTransform.matrix.clone(),
+      position: this.modelTransform.position.clone(),
+      quaternion: this.modelTransform.quaternion.clone(),
+      scale: this.modelTransform.scale.clone(),
+    };
+  }
+
   /**
    * Add camera frustums to the scene
    */
-  public setCameraFrustums(transforms: CameraTransform[], showFrustums: boolean = true): void {
+  public setCameraFrustums(
+    transforms: CameraTransform[],
+    showFrustums: boolean = true,
+  ): void {
     // Clear existing frustums
     this.cameraFrustums.clear();
 
@@ -181,13 +230,13 @@ export class SceneViewer {
     }
 
     transforms.forEach((transform, index) => {
-      const frustum = this.createCameraFrustum(index);
+      const frustum = this.createCameraFrustum(transform, index);
 
       // Set position
       frustum.position.set(
         transform.position[0],
         transform.position[1],
-        transform.position[2]
+        transform.position[2],
       );
 
       // Set rotation (quaternion)
@@ -195,7 +244,7 @@ export class SceneViewer {
         transform.rotation[0],
         transform.rotation[1],
         transform.rotation[2],
-        transform.rotation[3]
+        transform.rotation[3],
       );
 
       this.cameraFrustums.add(frustum);
@@ -205,7 +254,10 @@ export class SceneViewer {
   /**
    * Create a visual representation of a camera frustum
    */
-  private createCameraFrustum(index: number): THREE.Group {
+  private createCameraFrustum(
+    transform: CameraTransform,
+    index: number,
+  ): THREE.Group {
     const group = new THREE.Group();
 
     // Camera body (small box)
@@ -213,33 +265,27 @@ export class SceneViewer {
     const bodyMaterial = new THREE.MeshBasicMaterial({
       color: 0x3b82f6,
       transparent: true,
-      opacity: 0.7
+      opacity: 0.7,
     });
     const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
     group.add(body);
 
-    // Frustum lines
-    const frustumGeometry = new THREE.BufferGeometry();
-    const vertices = new Float32Array([
-      // From camera center to frustum corners
-      0, 0, 0,  -0.15, -0.15, -0.3,
-      0, 0, 0,   0.15, -0.15, -0.3,
-      0, 0, 0,   0.15,  0.15, -0.3,
-      0, 0, 0,  -0.15,  0.15, -0.3,
-      // Frustum rectangle
-      -0.15, -0.15, -0.3,  0.15, -0.15, -0.3,
-       0.15, -0.15, -0.3,  0.15,  0.15, -0.3,
-       0.15,  0.15, -0.3, -0.15,  0.15, -0.3,
-      -0.15,  0.15, -0.3, -0.15, -0.15, -0.3,
-    ]);
-    frustumGeometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    // Frustum lines derived from camera intrinsics if available.
+    const fov = transform.fov ?? 53.13;
+    const aspect = transform.aspect ?? 1.0;
+    const near = transform.near ?? 0.1;
+    const far = transform.far ?? 0.3;
+    const frustumGeometry = this.createFrustumGeometry(fov, aspect, near, far);
 
     const frustumMaterial = new THREE.LineBasicMaterial({
       color: 0x60a5fa,
       transparent: true,
-      opacity: 0.5
+      opacity: 0.5,
     });
-    const frustumLines = new THREE.LineSegments(frustumGeometry, frustumMaterial);
+    const frustumLines = new THREE.LineSegments(
+      frustumGeometry,
+      frustumMaterial,
+    );
     group.add(frustumLines);
 
     // Add index label (sprite with text)
@@ -249,10 +295,91 @@ export class SceneViewer {
     return group;
   }
 
+  private createFrustumGeometry(
+    fov: number,
+    aspect: number,
+    near: number,
+    far: number,
+  ): THREE.BufferGeometry {
+    const geometry = new THREE.BufferGeometry();
+
+    const fovRad = THREE.MathUtils.degToRad(fov);
+    const nearHeight = 2 * Math.tan(fovRad / 2) * near;
+    const nearWidth = nearHeight * aspect;
+    const farHeight = 2 * Math.tan(fovRad / 2) * far;
+    const farWidth = farHeight * aspect;
+
+    const nw2 = nearWidth / 2;
+    const nh2 = nearHeight / 2;
+    const fw2 = farWidth / 2;
+    const fh2 = farHeight / 2;
+
+    // Camera looks down -Z in Three.js.
+    const nearTL = [-nw2, nh2, -near];
+    const nearTR = [nw2, nh2, -near];
+    const nearBL = [-nw2, -nh2, -near];
+    const nearBR = [nw2, -nh2, -near];
+
+    const farTL = [-fw2, fh2, -far];
+    const farTR = [fw2, fh2, -far];
+    const farBL = [-fw2, -fh2, -far];
+    const farBR = [fw2, -fh2, -far];
+
+    const origin = [0, 0, 0];
+
+    const vertices = new Float32Array([
+      // Near plane rectangle
+      ...nearTL,
+      ...nearTR,
+      ...nearTR,
+      ...nearBR,
+      ...nearBR,
+      ...nearBL,
+      ...nearBL,
+      ...nearTL,
+
+      // Far plane rectangle
+      ...farTL,
+      ...farTR,
+      ...farTR,
+      ...farBR,
+      ...farBR,
+      ...farBL,
+      ...farBL,
+      ...farTL,
+
+      // Lines from origin to near plane
+      ...origin,
+      ...nearTL,
+      ...origin,
+      ...nearTR,
+      ...origin,
+      ...nearBL,
+      ...origin,
+      ...nearBR,
+
+      // Lines from near to far plane
+      ...nearTL,
+      ...farTL,
+      ...nearTR,
+      ...farTR,
+      ...nearBL,
+      ...farBL,
+      ...nearBR,
+      ...farBR,
+    ]);
+
+    geometry.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
+    return geometry;
+  }
+
   /**
    * Animate camera to a specific transform
    */
-  public animateToCamera(transform: CameraTransform, duration: number = 1.0): void {
+  public animateToCamera(
+    transform: CameraTransform,
+    duration: number = 1.0,
+  ): void {
     const target: CameraTarget = {
       position: new THREE.Vector3(...transform.position),
       quaternion: new THREE.Quaternion(...transform.rotation),
@@ -303,7 +430,7 @@ export class SceneViewer {
     }
 
     // Remove event listeners
-    window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener("resize", this.handleResize);
 
     // Dispose of animator
     this.animator.dispose();
