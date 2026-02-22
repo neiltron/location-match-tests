@@ -8,3 +8,15 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Cloned dependencies
+LightGlue/
+Hierarchical-Localization/
+
+# Data and outputs
+images/
+outputs/
+out/
+
+# Logs
+*.log
